@@ -20,6 +20,10 @@
                                          two connector files side by side: the names each has
                                          for the same node, and what only one of them has
 
+  python3 -m specc drift                 which connector files the universe has moved past, and by how much
+  python3 -m specc drift airwallex       the new lines one connector file has no verdict on yet
+  python3 -m specc stamp airwallex       record that the file is checked against the universe as it is now
+
   python3 -m specc proposals             what processors have that the universe lacks
   python3 -m specc preview access_token  what one proposal would add, and what it changes
   python3 -m specc approve access_token --by YOUR_NAME
@@ -64,7 +68,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="specc", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["check", "stats", "table", "needs", "outcomes", "machine", "paths",
-                                        "features", "cypher", "coverage", "questions", "connector", "template", "diff", "pair", "proposals", "preview", "approve", "propose", "ui"])
+                                        "features", "cypher", "coverage", "questions", "connector", "template", "diff", "pair", "drift", "stamp", "proposals", "preview", "approve", "propose", "ui"])
     ap.add_argument("name", nargs="?")
     ap.add_argument("other", nargs="?")
     ap.add_argument("--spec", default=DEFAULT)
@@ -111,6 +115,49 @@ def main(argv=None):
         print(json.dumps(made, indent=1) if as_json else
               f"proposal {made['name']} is in the queue ({made['file']}). It adds: {', '.join(made['adds']) or 'arrows only'}.\n"
               f"Nothing in the universe has changed. To look at it: python3 -m specc preview {made['name']}")
+        return
+    if c in ("drift", "stamp"):
+        try:
+            if c == "stamp":
+                data = conn.stamp(g, name or "")
+            else:
+                data = conn.drift_of(g, name) if name else [conn.drift_of(g, n) for n in conn.names()]
+        except SpecError as e:
+            fail(str(e))
+        if as_json:
+            print(json.dumps(data, indent=1))
+        elif c == "stamp":
+            print(f"{data['connector']} is now checked against universe version {data['universe']} (was {data['was']}).")
+        elif name:
+            print((f"{name} was checked against universe version {data['checked']}." if data["checked"] else
+                   f"{name} records no universe version yet.") + f" The universe is at version {data['universe']}.")
+            if not data["drift"]:
+                print("No drift: nothing new to answer, and no route changed.")
+            by = {}
+            for line in data["lines"]:
+                by.setdefault((line["since"], line["proposal"]), []).append(line["line"])
+            if data["lines"]:
+                print(f"\n{len(data['lines'])} new lines have no verdict yet:")
+            for (since, proposal), lines in sorted(by.items(), key=lambda kv: kv[0][0]):
+                print(f"  version {since}" + (f", from proposal {proposal}" if proposal else ""))
+                for line in lines:
+                    print(f"    {line}")
+            if data["routes"]:
+                print(f"\n{len(data['routes'])} routes changed:")
+            for r in data["routes"]:
+                was = f"was {r['was']['verdict']}" if r["was"] else "new"
+                print(f"  {r['state']:<24} {r['verdict']:<10} ({was})  {' > '.join(r['run'])}")
+            if data["lines"]:
+                print(f"\nGive each line a verdict in connectors/{name}.spec, then: python3 -m specc stamp {name}")
+            elif data["checked"] < data["universe"]:
+                print(f"\nEvery new line has a verdict. To record it: python3 -m specc stamp {name}")
+        else:
+            for d in data:
+                mark = "drift" if d["drift"] else "up to date"
+                detail = (f"{len(d['lines'])} lines to answer, {len(d['routes'])} routes changed" if d["drift"]
+                          else "nothing new to answer")
+                checked = f"checked against version {d['checked']}" if d["checked"] else "no version recorded"
+                print(f"  {d['connector']:<16} {mark:<11} {checked}, universe at {d['universe']}: {detail}")
         return
     if c in ("proposals", "preview", "approve"):
         from . import review

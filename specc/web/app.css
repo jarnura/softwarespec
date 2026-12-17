@@ -89,7 +89,7 @@ button.icon { width: 36px; padding: 0; display: inline-flex; align-items: center
 
 .code { border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); font-family: var(--mono); font-size: var(--t-sm); line-height: 22px; overflow-x: auto; white-space: pre; }
 .code .file { padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); color: var(--text-2); background: var(--surface-2); }
-.code .body { padding: var(--s3) var(--s4); }
+.code .body { padding: var(--s3) var(--s4); max-height: 460px; overflow-y: auto; }
 .code .kw { color: var(--accent); font-weight: 500; }
 .code .add { display: block; background: var(--surface-2); margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4); }
 .code .add::before { content: "+ "; color: var(--text-2); }
@@ -148,3 +148,20 @@ button.icon { width: 36px; padding: 0; display: inline-flex; align-items: center
 .code .editor:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .code .offer { padding: var(--s2) var(--s4); border-top: 1px solid var(--line); background: var(--surface-2); color: var(--text-2); font: var(--t-sm)/1.5 var(--font); white-space: normal; min-height: 36px; }
 .key { display: inline-block; font: 11px/18px var(--mono); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r1); background: var(--surface); color: var(--text); }
+
+/* drift: a connector file the universe has moved past */
+.drift { border: 1.5px solid var(--text); border-radius: var(--r3); background: var(--surface-2); margin-bottom: var(--s5); overflow: hidden; }
+.drift .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.drift .top a { margin-left: auto; }
+.drift .nums { display: grid; grid-template-columns: 150px 150px minmax(0, 1fr); gap: var(--s4); padding: var(--s3) var(--s4); align-items: end; }
+.drift .big { font-size: 18px; font-weight: 600; }
+.drift .command { display: flex; gap: var(--s2); }
+.drift .command code { flex: 1; min-width: 0; height: 36px; line-height: 34px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r1); background: var(--surface); overflow-x: auto; white-space: nowrap; }
+@media (max-width: 900px) { .drift .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } .drift .nums > :last-child { grid-column: 1 / -1; } }
+.seg { display: inline-flex; margin-bottom: var(--s5); border: 1px solid var(--line); border-radius: var(--r1); overflow: hidden; }
+.seg a { padding: 6px var(--s3); font-size: var(--t-sm); color: var(--text); text-decoration: none; background: var(--surface); }
+.seg a + a { border-left: 1px solid var(--line); }
+.seg a span { color: var(--text-2); }
+.seg a.on { background: var(--text); color: var(--bg); }
+.seg a.on span { color: var(--bg); }
+.stack > .tag { display: inline-block; }

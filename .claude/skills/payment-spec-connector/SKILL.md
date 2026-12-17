@@ -1,6 +1,6 @@
 ---
 name: payment-spec-connector
-description: Turn a payment processor's documentation into a connector file for the payment spec graph, then report which payment flows are buildable, what is unknown, and what the processor has that the universe lacks. Use when given a link to a processor's API documentation and asked to add, fill, check or compare a connector, or to answer what a processor supports. Works by running the specc tool in this repository; never by reasoning over the graph from memory.
+description: Turn a payment processor's documentation into a connector file for the payment spec graph, then report which payment flows are buildable, what is unknown, and what the processor has that the universe lacks. Use when given a link to a processor's API documentation and asked to add, fill, check or compare a connector, or to answer what a processor supports. Also use for "fix drift NAME": the universe has grown since a connector file was checked, and only its new lines need answering. Works by running the specc tool in this repository; never by reasoning over the graph from memory.
 ---
 
 # Filling a connector file from documentation
@@ -18,7 +18,8 @@ the output as data.
 1. **Get the empty form.**
    `python3 -m specc template NAME > connectors/NAME.spec`
    It lists every slot, each set to `unknown`: units, options, conditions, and the
-   values the processor returns. Read the comments beside the slots so you know what
+   values the processor returns. Its `@universe N` line records the universe version
+   the file is checked against; leave it as the tool wrote it. Read the comments beside the slots so you know what
    each one means. For more on a unit: `python3 -m specc table UNIT`.
 
 2. **Find the page for each unit.** Start from the link you were given. Look for the
@@ -52,6 +53,33 @@ the output as data.
 7. **Read the result.**
    `python3 -m specc coverage NAME` gives a verdict for every state and feature.
    `python3 -m specc questions NAME` turns every unknown on a route into a question.
+
+## Fix drift
+
+Asked to "fix drift NAME": the universe has grown since `connectors/NAME.spec` was
+checked against it. Answer only what is new. Do not redo the file.
+
+1. **Ask the tool what drifted.** `python3 -m specc drift NAME`
+   It prints the version the file was checked against, the universe's version now, the
+   new lines the file has no verdict on, grouped by the proposal that brought them in,
+   and the routes that changed. If it says there is no drift, say so and stop.
+   For why a group of lines exists, read `proposals/approved/PROPOSAL.proposal`.
+
+2. **Answer each new line, and only those.** Work as in steps 2 to 4 above: fetch the
+   page, ask one closed question per line, write `supported`, `unsupported` or
+   `unknown` with evidence or a note. Add the lines to the file under a comment saying
+   which universe version they answer. Leave every older verdict exactly as it is: it
+   already has its evidence.
+
+3. **Check, then stamp.** `python3 -m specc connector NAME`, and fix what it reports.
+   Then `python3 -m specc stamp NAME`. The tool writes the new `@universe N` line itself,
+   and refuses while any new line has no verdict. Never write that line by hand.
+
+4. **Report** the verdicts you added, the routes that changed (run
+   `python3 -m specc drift NAME` before and after), any new questions from
+   `python3 -m specc questions NAME`, and the pages you read.
+
+To see every connector at once: `python3 -m specc drift`.
 
 ## What to report
 

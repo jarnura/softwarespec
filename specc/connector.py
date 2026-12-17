@@ -26,6 +26,12 @@ class Connector:
     def says(self, key: str) -> str:
         return self.verdicts.get(key, {}).get("verdict", "unknown")
 
+    @property
+    def checked(self) -> int:
+        """The universe version this file was last checked against: its `@universe N` line. 0 when it has none."""
+        value = self.meta.get("universe", "0")
+        return int(value) if value.isdigit() else 0
+
 
 def key_for(g: Graph, text: str, where: str) -> str:
     """The universe node a verdict line is about. Refuses anything the universe does not have."""
@@ -52,7 +58,7 @@ def key_for(g: Graph, text: str, where: str) -> str:
     return text
 
 
-def parse_connector(text: str, g: Graph, source: str = "connector") -> Connector:
+def parse_connector(text: str, g: Graph, source: str = "connector", older: bool = False) -> Connector:
     c, entry = None, None
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.split("#", 1)[0].rstrip()
@@ -82,7 +88,13 @@ def parse_connector(text: str, g: Graph, source: str = "connector") -> Connector
             verdict = verdict.strip()
             if not sep or verdict not in VERDICTS:
                 raise SpecError(f"{where}: write 'NODE: supported', 'NODE: unsupported' or 'NODE: unknown'")
-            key = key_for(g, target, where)
+            try:
+                key = key_for(g, target, where)
+            except SpecError:
+                if not older:
+                    raise
+                entry = {}                   # read against an older universe: a line about a newer node is passed over
+                continue
             if key in c.verdicts:
                 raise SpecError(f"{where}: {key} already has a verdict")
             entry = c.verdicts.setdefault(key, {"verdict": verdict})
@@ -234,17 +246,100 @@ def slots(g: Graph) -> list:
     """Every universe node a connector can give a verdict on, as the line that names it."""
     out = []
     for u in g.of("Unit"):
-        out.append({"line": u, "about": g.nodes[u].get("meta", {}).get("note", ""), "kind": "unit"})
+        out.append({"line": u, "about": g.nodes[u].get("meta", {}).get("note", ""), "kind": "unit", "since": g.since[u]})
     for a in g.of("Arg"):
         for o in g.into(a, "ONE_OF"):
             cond = g.nodes[o].get("condition")
             out.append({"line": o if cond else f"{a} is {o}", "kind": "condition" if cond else "option",
-                        "about": g.nodes[a].get("meta", {}).get("note", "")})
+                        "about": g.nodes[a].get("meta", {}).get("note", ""), "since": g.since[o]})
     for a in g.of("Arg"):
         makers = sorted({g.into(t, "VIA")[0] for t in g.into(a, "PRODUCES")})
         if makers:
-            out.append({"line": f"gives {a}", "kind": "value", "about": f"returned by {', '.join(makers)}"})
+            out.append({"line": f"gives {a}", "kind": "value", "about": f"returned by {', '.join(makers)}",
+                        "since": min(g.since[("PRODUCES", t, a)] for t in g.into(a, "PRODUCES"))})
     return out
+
+
+def _best(goal: dict) -> dict:
+    rank = ("buildable", "unknown", "blocked")
+    return min(goal["routes"], key=lambda r: (rank.index(r["verdict"]), len(r["run"])))
+
+
+def changed(before: dict, after: dict) -> list:
+    """The states whose best route is new or different, between two coverage reports of one connector."""
+    out = []
+    for state, goal in after.items():
+        now, was = _best(goal), _best(before[state]) if state in before else None
+        if was is None or was["run"] != now["run"] or was["verdict"] != now["verdict"]:
+            out.append({"state": state, "new": was is None, "verdict": now["verdict"], "run": now["run"],
+                        "was": was and {"verdict": was["verdict"], "run": was["run"]}})
+    return out
+
+
+def _universe_text() -> str:
+    with open(os.path.join(HERE, "universe", "payments.spec"), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def drift(g: Graph, c: Connector, text: str, universe: str = None) -> dict:
+    """How far the universe has moved since this connector file was checked against it.
+
+    A line is drift when it came into the universe after the file's version and the file has no verdict
+    on it. The routes are the states whose best route is not what it was at that version.
+    """
+    from .lang import at, parse
+    lines = [{"line": s["line"], "kind": s["kind"], "about": s["about"], "since": s["since"],
+              "proposal": g.versions.get(s["since"], {}).get("proposal")}
+             for s in slots(g) if s["since"] > c.checked and key_for(g, s["line"], "slot") not in c.verdicts]
+    routes = []
+    if 0 < c.checked < g.version:
+        old = parse(at(universe if universe is not None else _universe_text(), c.checked), "universe")
+        routes = changed(coverage(old, parse_connector(text, old, c.name, older=True))["goals"], coverage(g, c)["goals"])
+    return {"connector": c.name, "checked": c.checked, "universe": g.version, "lines": lines, "routes": routes,
+            "drift": bool(lines or routes)}
+
+
+def names() -> list:
+    return sorted(f[:-5] for f in os.listdir(os.path.join(HERE, "connectors")) if f.endswith(".spec"))
+
+
+def drift_of(g: Graph, name: str) -> dict:
+    path = os.path.join(HERE, "connectors", f"{name}.spec")
+    if not os.path.exists(path):
+        raise SpecError(f"no connector file for '{name}'. There is one for: {', '.join(names())}")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    return {**drift(g, parse_connector(text, g, name), text), "connector": name}
+
+
+def stamped(text: str, version: int) -> str:
+    """A connector file's text with its `@universe N` line set, right under its `connector NAME` line."""
+    out, done = [], False
+    for line in text.splitlines():
+        if done and line.strip().startswith("@universe "):
+            continue
+        out.append(line)
+        if not done and line.strip().startswith("connector "):
+            out.append(f"  @universe {version}")
+            done = True
+    return "\n".join(out) + "\n"
+
+
+def stamp(g: Graph, name: str) -> dict:
+    """Record that a connector file is checked against the universe as it is now. Refused while a new line has no verdict."""
+    path = os.path.join(HERE, "connectors", f"{name}.spec")
+    if not os.path.exists(path):
+        raise SpecError(f"no connector file for '{name}'. There is one for: {', '.join(names())}")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    c = parse_connector(text, g, name)
+    left = [s["line"] for s in slots(g) if s["since"] > c.checked and key_for(g, s["line"], "slot") not in c.verdicts]
+    if left:
+        raise SpecError(f"{name} is not stamped: {len(left)} new lines have no verdict yet. Give each one a verdict, "
+                        f"unknown included, then stamp again. First: {', '.join(left[:3])}")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(stamped(text, g.version))
+    return {"connector": name, "was": c.checked, "universe": g.version}
 
 
 def template(g: Graph, name: str) -> str:
@@ -253,7 +348,7 @@ def template(g: Graph, name: str) -> str:
              "# Change a verdict to supported or unsupported only with an @evidence line under it:",
              "#   @evidence PAGE ADDRESS :: exact name, exact name",
              "# Add @their_name for what the processor calls it, and @note for anything a reader needs.",
-             "", f"connector {name}", ""]
+             "", f"connector {name}", f"  @universe {g.version}", ""]
     for kind, title in (("unit", "Units"), ("option", "Options"), ("condition", "Conditions"),
                         ("value", "Values the processor returns")):
         lines.append(f"# {title}")

@@ -13,7 +13,7 @@ import re
 import subprocess
 
 from . import HERE
-from .connector import check_connector, coverage, load_connector, parse_connector
+from .connector import check_connector, coverage, drift, load_connector, parse_connector, stamped
 from .lang import SpecError, check, parse
 
 UNIVERSE = os.path.join(HERE, "universe", "payments.spec")
@@ -99,14 +99,9 @@ def _without_outside(text: str, name: str) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def _best(goal: dict) -> dict:
-    rank = ("buildable", "unknown", "blocked")
-    return min(goal["routes"], key=lambda r: (rank.index(r["verdict"]), len(r["run"])))
-
-
 def consequences(old, new, texts: dict = None) -> dict:
     """What a grown universe means for every connector file: states it gains, routes that change, new questions."""
-    from .connector import questions
+    from .connector import changed, questions
     out = {}
     for f in sorted(os.listdir(CONNECTORS)):
         if not f.endswith(".spec"):
@@ -117,15 +112,9 @@ def consequences(old, new, texts: dict = None) -> dict:
             after = parse_connector((texts or {}).get(path) or _read(path), new, name)
         except SpecError:
             continue
-        b, a = coverage(old, before)["goals"], coverage(new, after)["goals"]
-        states = []
-        for state, goal in a.items():
-            now, was = _best(goal), _best(b[state]) if state in b else None
-            if was is None or was["run"] != now["run"] or was["verdict"] != now["verdict"]:
-                states.append({"state": state, "new": was is None, "verdict": now["verdict"], "run": now["run"],
-                               "was": was and {"verdict": was["verdict"], "run": was["run"]}})
         asked = {q["node"] for q in questions(old, before)}
-        out[name] = {"states": states, "questions": [q["question"] for q in questions(new, after) if q["node"] not in asked]}
+        out[name] = {"states": changed(coverage(old, before)["goals"], coverage(new, after)["goals"]),
+                     "questions": [q["question"] for q in questions(new, after) if q["node"] not in asked]}
     return out
 
 
@@ -135,8 +124,8 @@ def _apply(p: dict) -> dict:
     old = parse(universe, "payments.spec")
     today = datetime.date.today().isoformat()
     source = p["meta"].get("from", "a person")
-    head = re.sub(r"(?m)^version \d+$", f"version {old.version + 1}", universe).rstrip() + (
-        f"\n\n\n# Added by proposal {p['name']}, approved {today}, from {source}.\n")
+    head = universe.rstrip() + (f"\n\n\nversion {old.version + 1}\n  @proposal {p['name']}\n"
+                                f"  @approved {today}\n  @from {source}\n\n")
     new_text = head + p["universe"].strip() + "\n"
     try:
         new = parse(new_text, "the proposal")
@@ -154,6 +143,8 @@ def _apply(p: dict) -> dict:
         before_text = _read(path)
         after_text = _without_outside(before_text, p["name"]) + f"\n# From proposal {p['name']}, approved {today}.\n" \
             + lines.strip() + "\n"
+        for node in set(new.nodes) - set(old.nodes):      # what it listed as outside the universe, and is now inside
+            after_text = _without_outside(after_text, node)
         before = parse_connector(before_text, old, cname)
         after = parse_connector(after_text, new, cname)
         problems += [f"{cname}: {x}" for x in check_connector(after)]
@@ -163,6 +154,17 @@ def _apply(p: dict) -> dict:
             cov = coverage(g, c)
             return {s: {"verdict": v["verdict"], "run": v["routes"][0]["run"]} for s, v in cov["goals"].items()}
         effects[cname] = {"before": summary(old, before), "after": summary(new, after)}
+    for f in sorted(os.listdir(CONNECTORS)):          # a file with nothing new to answer stays level with the universe
+        path = os.path.join(CONNECTORS, f)
+        if not f.endswith(".spec"):
+            continue
+        text = files.get(path) or _read(path)
+        try:
+            c = parse_connector(text, new, f[:-5])
+        except SpecError:
+            continue
+        if c.checked == old.version and not drift(new, c, text, new_text)["lines"]:
+            files[path] = stamped(text, new.version)
     added = sorted(set(new.nodes) - set(old.nodes))
     return {"name": p["name"], "why": p["meta"].get("why", ""), "from": source, "problems": problems,
             "version": [old.version, new.version], "adds": {n: new.nodes[n]["kind"] for n in added},

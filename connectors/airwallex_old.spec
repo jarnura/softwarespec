@@ -7,6 +7,7 @@
 # names found on it.
 
 connector airwallex
+  @universe 1
   @note Card payments through the Payment Intents API.
 
 create_order: supported

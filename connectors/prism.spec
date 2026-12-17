@@ -7,6 +7,7 @@
 # every name written after '::'.
 
 connector prism
+  @universe 3
   @note Hyperswitch Prism's contract (its proto services and messages), not a processor.
 
 # Units
@@ -85,10 +86,6 @@ gives network_code: unknown
 # Things these three calls have in Prism that the universe has no node for.
 # Not a full list: the authorize request alone has 64 fields.
 
-outside address
-  @note Authorize always requires an address. The universe's authorize does not need one.
-  @evidence sources/prism/records.yaml :: address: PaymentAddress
-
 outside scheduled_capture
   @note A fourth capture method.
   @evidence sources/prism/choices.yaml :: enum.CaptureMethod, SCHEDULED
@@ -101,6 +98,118 @@ outside partially_authorized
   @note A payment status the universe has no state for.
   @evidence sources/prism/choices.yaml :: enum.PaymentStatus, PARTIALLY_AUTHORIZED
 
-outside merchant_request_id
-  @note An optional id the caller can send on each call. The contract does not say what it is used for.
-  @evidence sources/prism/records.yaml :: merchant_request_id?: string
+# From proposal authorize_arguments, approved 2026-12-17.
+setup_future_usage is future_usage_off_session: supported
+  @their_name setup_future_usage = OFF_SESSION
+  @evidence sources/prism/choices.yaml :: enum.FutureUsage, OFF_SESSION
+  @evidence sources/prism/records.yaml :: setup_future_usage?: FutureUsage
+
+setup_future_usage is future_usage_on_session: supported
+  @their_name setup_future_usage = ON_SESSION
+  @evidence sources/prism/choices.yaml :: enum.FutureUsage, ON_SESSION
+  @evidence sources/prism/records.yaml :: setup_future_usage?: FutureUsage
+
+payment_experience is redirect_to_url: supported
+  @their_name payment_experience = REDIRECT_TO_URL
+  @evidence sources/prism/choices.yaml :: enum.PaymentExperience, REDIRECT_TO_URL
+  @evidence sources/prism/records.yaml :: payment_experience?: PaymentExperience
+
+payment_experience is invoke_sdk_client: supported
+  @their_name payment_experience = INVOKE_SDK_CLIENT
+  @evidence sources/prism/choices.yaml :: enum.PaymentExperience, INVOKE_SDK_CLIENT
+  @evidence sources/prism/records.yaml :: payment_experience?: PaymentExperience
+
+payment_experience is display_qr_code: supported
+  @their_name payment_experience = DISPLAY_QR_CODE
+  @evidence sources/prism/choices.yaml :: enum.PaymentExperience, DISPLAY_QR_CODE
+  @evidence sources/prism/records.yaml :: payment_experience?: PaymentExperience
+
+payment_experience is one_click: supported
+  @their_name payment_experience = ONE_CLICK
+  @evidence sources/prism/choices.yaml :: enum.PaymentExperience, ONE_CLICK
+  @evidence sources/prism/records.yaml :: payment_experience?: PaymentExperience
+
+payment_experience is link_wallet: supported
+  @their_name payment_experience = LINK_WALLET
+  @evidence sources/prism/choices.yaml :: enum.PaymentExperience, LINK_WALLET
+  @evidence sources/prism/records.yaml :: payment_experience?: PaymentExperience
+
+payment_experience is invoke_payment_app: supported
+  @their_name payment_experience = INVOKE_PAYMENT_APP
+  @evidence sources/prism/choices.yaml :: enum.PaymentExperience, INVOKE_PAYMENT_APP
+  @evidence sources/prism/records.yaml :: payment_experience?: PaymentExperience
+
+payment_experience is display_wait_screen: supported
+  @their_name payment_experience = DISPLAY_WAIT_SCREEN
+  @evidence sources/prism/choices.yaml :: enum.PaymentExperience, DISPLAY_WAIT_SCREEN
+  @evidence sources/prism/records.yaml :: payment_experience?: PaymentExperience
+
+payment_experience is collect_otp: supported
+  @their_name payment_experience = COLLECT_OTP
+  @evidence sources/prism/choices.yaml :: enum.PaymentExperience, COLLECT_OTP
+  @evidence sources/prism/records.yaml :: payment_experience?: PaymentExperience
+
+payment_channel is ecommerce: supported
+  @their_name payment_channel = ECOMMERCE
+  @evidence sources/prism/choices.yaml :: enum.PaymentChannel, ECOMMERCE
+  @evidence sources/prism/records.yaml :: payment_channel?: PaymentChannel
+
+payment_channel is mail_order: supported
+  @their_name payment_channel = MAIL_ORDER
+  @evidence sources/prism/choices.yaml :: enum.PaymentChannel, MAIL_ORDER
+  @evidence sources/prism/records.yaml :: payment_channel?: PaymentChannel
+
+payment_channel is telephone_order: supported
+  @their_name payment_channel = TELEPHONE_ORDER
+  @evidence sources/prism/choices.yaml :: enum.PaymentChannel, TELEPHONE_ORDER
+  @evidence sources/prism/records.yaml :: payment_channel?: PaymentChannel
+
+tokenization_strategy is tokenize_at_psp: supported
+  @their_name tokenization_strategy = TOKENIZATION_TOKENIZE_AT_PSP
+  @evidence sources/prism/choices.yaml :: enum.Tokenization, TOKENIZATION_TOKENIZE_AT_PSP
+  @evidence sources/prism/records.yaml :: tokenization_strategy?: Tokenization
+
+tokenization_strategy is skip_psp: supported
+  @their_name tokenization_strategy = TOKENIZATION_SKIP_PSP
+  @evidence sources/prism/choices.yaml :: enum.Tokenization, TOKENIZATION_SKIP_PSP
+  @evidence sources/prism/records.yaml :: tokenization_strategy?: Tokenization
+
+threeds_completion_indicator is three_ds_completion_indicator_success: supported
+  @their_name threeds_completion_indicator = THREE_DS_COMPLETION_INDICATOR_SUCCESS
+  @evidence sources/prism/choices.yaml :: enum.ThreeDsCompletionIndicator, THREE_DS_COMPLETION_INDICATOR_SUCCESS
+  @evidence sources/prism/records.yaml :: threeds_completion_indicator?: ThreeDsCompletionIndicator
+
+threeds_completion_indicator is three_ds_completion_indicator_failure: supported
+  @their_name threeds_completion_indicator = THREE_DS_COMPLETION_INDICATOR_FAILURE
+  @evidence sources/prism/choices.yaml :: enum.ThreeDsCompletionIndicator, THREE_DS_COMPLETION_INDICATOR_FAILURE
+  @evidence sources/prism/records.yaml :: threeds_completion_indicator?: ThreeDsCompletionIndicator
+
+threeds_completion_indicator is three_ds_completion_indicator_not_available: supported
+  @their_name threeds_completion_indicator = THREE_DS_COMPLETION_INDICATOR_NOT_AVAILABLE
+  @evidence sources/prism/choices.yaml :: enum.ThreeDsCompletionIndicator, THREE_DS_COMPLETION_INDICATOR_NOT_AVAILABLE
+  @evidence sources/prism/records.yaml :: threeds_completion_indicator?: ThreeDsCompletionIndicator
+
+mit_category is installment_mit: supported
+  @their_name mit_category = INSTALLMENT_MIT
+  @evidence sources/prism/choices.yaml :: enum.MitCategory, INSTALLMENT_MIT
+  @evidence sources/prism/records.yaml :: mit_category?: MitCategory
+
+mit_category is unscheduled_mit: supported
+  @their_name mit_category = UNSCHEDULED_MIT
+  @evidence sources/prism/choices.yaml :: enum.MitCategory, UNSCHEDULED_MIT
+  @evidence sources/prism/records.yaml :: mit_category?: MitCategory
+
+mit_category is recurring_mit: supported
+  @their_name mit_category = RECURRING_MIT
+  @evidence sources/prism/choices.yaml :: enum.MitCategory, RECURRING_MIT
+  @evidence sources/prism/records.yaml :: mit_category?: MitCategory
+
+mit_category is resubmission_mit: supported
+  @their_name mit_category = RESUBMISSION_MIT
+  @evidence sources/prism/choices.yaml :: enum.MitCategory, RESUBMISSION_MIT
+  @evidence sources/prism/records.yaml :: mit_category?: MitCategory
+
+mit_category is subscription_mit: supported
+  @their_name mit_category = SUBSCRIPTION_MIT
+  @evidence sources/prism/choices.yaml :: enum.MitCategory, SUBSCRIPTION_MIT
+  @evidence sources/prism/records.yaml :: mit_category?: MitCategory

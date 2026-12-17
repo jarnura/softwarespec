@@ -72,6 +72,9 @@ python3 -m specc coverage airwallex    # every state and feature, judged for one
 python3 -m specc questions airwallex   # every unknown on a route, as a question
 python3 -m specc template stripe       # an empty connector file to fill from documentation
 python3 -m specc diff NAME OTHER       # where two connector files disagree
+python3 -m specc drift                 # which connector files the universe has moved past
+python3 -m specc drift airwallex       # the new lines one file has no verdict on yet
+python3 -m specc stamp airwallex       # record that the file is checked against the universe now
 python3 -m specc cypher                # write viz/universe.cypher for Neo4j
 ```
 
@@ -164,6 +167,7 @@ feature network_feature needs network_code  an add-on that needs given values
 | `then S` / `maybe S` | lands in S, chosen by the caller / not | unit VIA transition, transition TARGET S |
 | `gives a` | on top: every way; under a `then`: that way | transition PRODUCES a |
 | `@note ...` | describes the thing above | nothing |
+| `version N` | everything below it came into the universe at version N | nothing |
 
 Rules the parser and `check` enforce:
 
@@ -183,6 +187,7 @@ The universe is never changed by a connector.
 
 ```text
 connector airwallex
+  @universe 3
 
 authorize: supported
   @their_name confirm a payment intent
@@ -198,6 +203,8 @@ outside access_token
 ```
 
 - A verdict is `supported`, `unsupported` or `unknown`. Anything not listed is unknown.
+- `@universe 3` is the universe version the file was last checked against. The tool writes it
+  (`template` and `stamp`). See "Drift" below.
 - A verdict can be on a unit, on an option (`ARG is option`), on a condition, or on a
   value the processor returns (`gives VALUE`).
 - A line that names something the universe does not have is refused. What the processor
@@ -279,15 +286,36 @@ python3 -m specc approve access_token --by NAME  # write it in, raise the versio
 - A draft is a file in `proposals/`: the spec lines to add to the universe, and the verdict
   lines that replace the connector's `outside` entry.
 - `preview` changes nothing. It shows the new nodes and how each connector's routes change.
-- `approve` appends the lines to the universe file, updates the connector file, raises
-  `version`, moves the draft to `proposals/approved/`, and makes one git commit that says
+- `approve` appends a `version N` line and the new lines to the universe file, updates the
+  connector file, moves the draft to `proposals/approved/`, and makes one git commit that says
   what was added, who approved it and where it came from. Undoing it is `git revert`.
 - If the folder is not a git repository, the change is still made and the tool says it
   was not committed. Run `git init` once to keep the history.
 - A requirement that only some processors have is proposed as a choice, so the universe
   stays true for every processor.
 
-Two drafts are ready: `access_token` and `idempotency_key`.
+## Drift: when the universe moves past a connector file
+
+The universe file keeps its own history. Each approval adds a `version N` line, and
+everything below that line came in at that version. A connector file records the version
+it was checked against, as `@universe N`.
+
+A connector file has drift when a line came into the universe after its version and the
+file has no verdict on it, or when a route it could build is no longer what it was.
+
+```bash
+python3 -m specc drift             # every connector: up to date, or how many lines and routes
+python3 -m specc drift airwallex   # the new lines, grouped by the proposal that brought them in
+python3 -m specc stamp airwallex   # once every new line has a verdict, record the new version
+```
+
+- The app shows drift and does not fix it: a column on the connectors list, a strip on the
+  connector's page, and a "Drift" view under "Every verdict".
+- Fixing it means reading documentation, so it is the skill's work. In Claude Code:
+  `/payment-spec-connector fix drift airwallex`. It answers only the new lines, leaves the
+  older verdicts as they are, and stamps the file.
+- `stamp` refuses while a new line has no verdict. `unknown` is a verdict.
+- On approval, a connector file with nothing new to answer is stamped by the tool.
 
 ## Prism as a second overlay
 
@@ -377,7 +405,6 @@ command line can already do it, the page shows the command.
 - A stored copy of documentation pages.
 - Reading each line back as a plain sentence, for checking what was written.
 - Renaming or removing a universe node through the tool, with every connector file updated.
-- Each connector file recording which universe version it was filled against.
 - Capturing again from `partially_captured`, which is the first loop.
 - From the app: approving a proposal, saving a note or an answer on a question, adding a connector.
 - The later stages of the pipeline: the request as curl and as a collection, the sandbox run,

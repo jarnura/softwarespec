@@ -46,6 +46,7 @@ def _connectors(g, loaded: dict) -> dict:
                      "questions": conn.questions(g, c), "problems": conn.check_connector(c),
                      "outside": {k: {"note": v.get("meta", {}).get("note", ""), "evidence": v.get("evidence", [])}
                                  for k, v in c.outside.items()}}
+        out[name]["drift"] = conn.drift_of(g, name)
         if isinstance(base, conn.Connector) and name != BASE:          # this connector beside the base, node by node
             goals = {}
             for state in g.of("State"):

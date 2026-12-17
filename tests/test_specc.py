@@ -325,6 +325,21 @@ VOID = "unit void\n  from authorized\n  needs connector_transaction_id\n\n  mayb
 
 
 class RaisedByAPerson(unittest.TestCase):
+    def test_the_map_has_a_spring_for_every_kind_of_arrow_the_language_writes(self):
+        import re
+        from specc import lang
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        kinds = set(re.findall(r'g\.arrow\("([A-Z_]+)"', open(lang.__file__).read())) | {"ALL_OF", "ACCEPTS"}
+        springs = re.search(r"const REST = \{([^}]*)\}", open(os.path.join(here, "specc", "web", "map.js")).read()).group(1)
+        self.assertEqual(kinds - set(re.findall(r"([A-Z_]+):", springs)), {"SOURCE"})      # SOURCE joins two big nodes, which never move
+
+    def test_what_a_connector_listed_as_outside_leaves_that_list_once_it_is_a_node(self):
+        from specc import review
+        p = {"name": "addresses", "meta": {"from": "contract"}, "universe": "arg address\nunit authorize\n  accepts address\n",
+             "connectors": {"contract": "# no new verdicts\n"}}
+        after = review._apply(p)["files"][os.path.join(review.CONNECTORS, "contract.spec")]
+        self.assertNotIn("outside address", after)                                 # the proposal is not called address, yet address is now inside
+
     def test_lines_are_checked_before_they_are_a_proposal_and_nothing_is_written(self):
         from specc import review
         before = sorted(os.listdir(review.PROPOSALS))
@@ -396,6 +411,67 @@ class RaisedByAPerson(unittest.TestCase):
         finally:
             HTTPServer.serve_forever = real
             box["server"].shutdown()
+
+
+class Drift(unittest.TestCase):
+    """The universe file keeps its history, a connector file records the version it was checked against,
+    and the difference between the two is drift."""
+    TWO = ("version 1\nunit u\n  from s\n  needs a\n  gives v\n\n  maybe t\n\n"
+           "version 2\n  @proposal more\narg b: x | y\nunit u\n  needs b\n")
+
+    def test_everything_under_a_version_line_came_in_at_that_version(self):
+        from specc import lang
+        g = parse(self.TWO)
+        self.assertEqual((g.version, g.since["u"], g.since["x"], g.versions[2]), (2, 1, 2, {"proposal": "more"}))
+        self.assertEqual(g.since[("PRODUCES", "u.1", "v")], 1)                    # written at 1, though it is resolved at the end
+        self.assertNotIn("b", parse(lang.at(self.TWO, 1)).nodes)                  # the universe as it was at version 1
+        with self.assertRaisesRegex(SpecError, "must be a larger number"):
+            parse(self.TWO + "version 2\n")
+
+    def test_a_line_is_drift_when_it_is_newer_than_the_file_and_has_no_verdict(self):
+        g = parse(self.TWO)
+        text = "connector c\n  @universe 1\nu: supported\n  @evidence https://x.example/a :: u\n"
+        d = conn.drift(g, conn.parse_connector(text, g), text, self.TWO)
+        self.assertEqual([(l["line"], l["since"], l["proposal"]) for l in d["lines"]], [("b is x", 2, "more"), ("b is y", 2, "more")])
+        self.assertEqual([(r["state"], r["was"]["verdict"], r["verdict"]) for r in d["routes"]], [("t", "buildable", "unknown")])
+        level = conn.stamped(text + "b is x: unknown\nb is y: unknown\n", 2)
+        self.assertEqual(level.splitlines()[:2], ["connector c", "  @universe 2"])
+        self.assertFalse(conn.drift(g, conn.parse_connector(level, g), level, self.TWO)["drift"])
+
+    def test_from_approval_to_drift_to_stamp_on_a_copy_of_the_files(self):
+        import shutil, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = os.path.join(tmp, "copy")
+            shutil.copytree(FIXTURE, copy)
+            env = dict(os.environ, SPECC_ROOT=copy, PYTHONPATH=ROOT)
+            run = lambda *a: subprocess.run([sys.executable, "-m", "specc", *a], cwd=ROOT, capture_output=True, text=True, env=env)
+            self.assertIn("not stamped: 4 new lines", run("stamp", "airwallex_old").stderr)        # a line with no verdict blocks the stamp
+            self.assertIn("version 1", run("stamp", "airwallex").stdout)
+            self.assertEqual(run("approve", "access_token", "--by", "tester").returncode, 0)
+            universe = open(os.path.join(copy, "universe", "payments.spec")).read()
+            self.assertIn("\nversion 2\n  @proposal access_token\n", universe)                   # the file keeps its own history
+            d = json.loads(run("drift", "airwallex", "--format", "json").stdout)
+            self.assertEqual((d["checked"], d["universe"], d["drift"]), (2, 2, False))             # it raised the proposal, so it has nothing new to answer
+            lines = os.path.join(tmp, "void.txt")
+            with open(lines, "w") as fh:
+                fh.write(VOID)
+            self.assertEqual(run("propose", "void", "--by", "tester", "--lines", lines).returncode, 0)
+            self.assertEqual(run("approve", "void", "--by", "tester").returncode, 0)       # no connector answered this one
+            d = json.loads(run("drift", "airwallex", "--format", "json").stdout)
+            self.assertEqual((d["checked"], d["universe"], d["drift"]), (2, 3, True))
+            self.assertEqual([(l["line"], l["since"], l["proposal"]) for l in d["lines"]], [("void", 3, "void")])
+            self.assertEqual([(r["state"], r["new"]) for r in d["routes"]], [("voided", True)])
+            self.assertIn("not stamped", run("stamp", "airwallex").stderr)
+            with open(os.path.join(copy, "connectors", "airwallex.spec"), "a") as fh:
+                fh.write("".join(f"{l['line']}: unknown\n" for l in d["lines"]))
+            self.assertIn("version 3 (was 2)", run("stamp", "airwallex").stdout)
+            self.assertFalse(json.loads(run("drift", "airwallex", "--format", "json").stdout)["drift"])
+            self.assertIn("@universe 3", run("template", "new_one").stdout)                        # a new file starts level with the universe
+
+    def test_the_page_carries_each_connectors_drift(self):
+        from specc import ui
+        d = ui.data()["connectors"]["airwallex_old"]["drift"]
+        self.assertEqual((d["checked"], d["drift"], len(d["lines"])), (0, True, 4))
 
 
 class TheRealFiles(unittest.TestCase):

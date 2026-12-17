@@ -3,6 +3,7 @@
 # said. Where a page did not say, the verdict is unknown.
 
 connector airwallex
+  @universe 2
   @note Card payments through the Payment Intents API.
 
 # Units

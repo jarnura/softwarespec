@@ -79,7 +79,7 @@ const parts = () => location.hash.replace(/^#\/?/, "").split("/").filter(Boolean
 
 /* ---------- parts every page is built from ---------- */
 const FAMILY = {supported: "ok", buildable: "ok", available: "ok", unknown: "warn", unsupported: "bad", blocked: "bad", "not available": "bad",
-  done: "done", approved: "done", "ready to review": "done"};
+  done: "done", approved: "done", "ready to review": "done", "up to date": "done", drift: "warn"};
 const Tag = v => h("span", {class: "tag " + (FAMILY[v] || "todo")}, v);
 const Label = text => h("div", {class: "label"}, text);
 
@@ -205,7 +205,7 @@ function unitPage(u, tab) {
   if (at === 0) {
     const sig = [h("span", {class: "kw"}, "unit"), ` ${u}\n`, x.from.length ? [h("span", {class: "kw"}, "  from"), ` ${x.from.join(" | ")}\n`] : null,
       Object.keys(x.needs).length ? [h("span", {class: "kw"}, "  needs"), ` ${Object.keys(x.needs).join(", ")}\n`] : null,
-      x.accepts.length ? [h("span", {class: "kw"}, "  accepts"), ` ${x.accepts.join(", ")}\n`] : null,
+      x.accepts.flatMap((_, i) => i % 4 ? [] : [[h("span", {class: "kw"}, "  accepts"), ` ${x.accepts.slice(i, i + 4).join(", ")}\n`]]),
       t.gives.length ? [h("span", {class: "kw"}, "  gives"), ` ${t.gives.join(", ")}`] : null];
     body.push(Section("Signature", null, Code(null, sig)));
     const rows = [];
@@ -219,6 +219,18 @@ function unitPage(u, tab) {
     body.push(Section("Inputs", Object.keys(x.needs).length, Table(c
       ? [{label: "Input"}, {label: "Option"}, {label: nameOf(who), w: "110px"}, {label: "Known there as", w: 1.3}]
       : [{label: "Input"}, {label: "Option"}, {label: "The option needs"}], rows, 340)));
+    if (x.accepts.length) {
+      const optional = [];
+      for (const arg of x.accepts) {
+        const names = into(arg, "ONE_OF");
+        if (!names.length) optional.push([link(arg), soft("a value"), ...(c ? [null, null] : [soft(noteOf(arg))])]);
+        names.forEach((o, i) => optional.push([i ? null : link(arg), mono(o),
+          ...(c ? [Tag(says(o)), (entry(o) || {}).their_name ? soft(entry(o).their_name) : null] : [i ? null : soft(noteOf(arg))])]));
+      }
+      body.push(Section("Optional inputs", x.accepts.length, Table(c
+        ? [{label: "Input"}, {label: "Option"}, {label: nameOf(who), w: "110px"}, {label: "Known there as", w: 1.3}]
+        : [{label: "Input"}, {label: "Option"}, {label: "Note", w: 1.6}], optional, 340)));
+    }
     body.push(Section("Outcomes", t.rows.length, Table([{label: "Lands on"}, {label: "When", w: 1.5}, {label: "Also gives"}],
       t.rows.map(r => [r.then ? link(r.then) : soft("no state change"), r.caller_chooses ? stack(when(t, r)) : soft("the processor decides"),
         r.gives.length ? stack(r.gives.map(v => link(v))) : soft("nothing more")]), 340)));
@@ -276,7 +288,7 @@ function statePage(s) {
 /* ---------- Universe: one argument, with its options inside it ---------- */
 function argPage(a) {
   if (kindOf(a) !== "Arg") return missing(a);
-  const c = C(), options = into(a, "ONE_OF"), by = givenBy(a), users = out(a, "ALL_OF");
+  const c = C(), options = into(a, "ONE_OF"), by = givenBy(a), accepted = out(a, "ACCEPTS"), users = [...out(a, "ALL_OF"), ...accepted];
   const body = [Summary({kind: "Argument", name: a, isMono: true, note: noteOf(a), tag: c && by.length ? Tag(says("gives " + a)) : null, facts: [
     {label: "What it is", value: options.length ? "A choice: exactly one option" : "A value"},
     {label: "Comes from", value: by.length ? links(by) : soft("the caller")},
@@ -290,7 +302,7 @@ function argPage(a) {
     by.map(u => [link(u), D.units[u].table.gives.includes(a) ? soft("every landing") : links(D.units[u].table.rows.filter(r => r.gives.includes(a)).map(r => r.then).filter(Boolean), ", ")]))));
   body.push(Section("Used by", users.length, Table([{label: "Node"}, {label: "Kind", w: "110px"}, {label: "As", w: 2}],
     users.map(n => [link(n), kindOf(n) === "Option" ? "option" : kindOf(n).toLowerCase(),
-      kindOf(n) === "Option" ? [soft("needed when "), mono(`${out(n, "ONE_OF")[0]} is ${n}`)] : kindOf(n) === "Feature" ? soft("what the feature needs") : soft("an input")]))));
+      kindOf(n) === "Option" ? [soft("needed when "), mono(`${out(n, "ONE_OF")[0]} is ${n}`)] : kindOf(n) === "Feature" ? soft("what the feature needs") : soft(accepted.includes(n) ? "an optional input" : "an input")]))));
   return {crumbs: [["Universe", "#/universe/graph"], ["Arguments", "#/universe/arguments"], [a]], body};
 }
 
@@ -339,9 +351,10 @@ function connectorsPage() {
   const rows = names.filter(n => { const c = D.connectors[n]; return c.verdicts && wanted.filter(keyFor).every(w => (c.verdicts[w] || {}).verdict === "supported"); }).map(n => {
     const c = D.connectors[n], goals = Object.values(c.coverage.goals), can = goals.filter(g => g.verdict === "buildable").length;
     return [stack([h("a", {href: `#/connectors/${n}`}, nameOf(n)), soft(c.note)]), stack([`${can} of ${goals.length} buildable`,
-      soft(["unknown", "blocked"].map(v => [goals.filter(g => g.verdict === v).length, v]).filter(x => x[0]).map(x => x.join(" ")).join(", "))]), String(c.questions.length)];
+      soft(["unknown", "blocked"].map(v => [goals.filter(g => g.verdict === v).length, v]).filter(x => x[0]).map(x => x.join(" ")).join(", "))]),
+      stack([Tag(c.drift.drift ? "drift" : "up to date"), soft(c.drift.drift ? driftWords(c.drift) : c.drift.checked ? `checked against version ${c.drift.checked}` : "no version recorded")]), String(c.questions.length)];
   });
-  const table = h("div", {id: "connector-rows"}, Table([{label: "Connector", w: 2}, {label: "States it can reach"}, {label: "Open questions", w: "130px"}], rows));
+  const table = h("div", {id: "connector-rows"}, Table([{label: "Connector", w: 2}, {label: "States it can reach"}, {label: "Universe"}, {label: "Open questions", w: "130px"}], rows));
   const input = h("input", {type: "text", value: filterText, class: "mono", placeholder: "manual three_ds", oninput: e => { filterText = e.target.value; const p = connectorsPage(); document.getElementById("connector-rows").replaceWith(p.table); document.getElementById("filter-hint").replaceWith(p.hint); }});
   const hint = h("p", {class: "hint", id: "filter-hint"}, unknownWords.length ? `Not a unit or an option in the universe: ${unknownWords.join(", ")}` : "Type option or unit names, such as manual three_ds. A connector is shown when it supports every one.");
   return {crumbs: [["Connectors"]], table, hint, body: [Summary({name: "Connectors"}),
@@ -351,8 +364,25 @@ function connectorsPage() {
       h("p", {class: "hint"}, "Adding one from the page is not built yet. This command writes an empty connector file; the skill file fills it from a documentation link.")])]};
 }
 
+/* ---------- drift: the universe has moved on since a connector file was checked against it ---------- */
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const driftWords = d => `${plural(d.lines.length, "line")}, ${d.routes.length ? plural(d.routes.length, "route") + " changed" : "no route changed"}`;
+function DriftStrip(n, d) {                              // the app only shows it. The skill, run in Claude Code, does the fixing.
+  const command = `/payment-spec-connector fix drift ${n}`;
+  const copy = h("button", {class: "btn", type: "button", onclick: async e => {
+    try { await navigator.clipboard.writeText(command); e.target.textContent = "Copied"; } catch (_) { e.target.textContent = "Select and copy"; }
+  }}, "Copy");
+  return h("section", {class: "drift", "aria-label": "Drift from the universe"},
+    h("div", {class: "top"}, Tag("drift"), h("span", {}, (d.checked ? `Checked against universe version ${d.checked}.` : "This file records no universe version yet.") + ` The universe is now at version ${d.universe}.`),
+      h("a", {href: `#/connectors/${n}/verdicts/drift`}, d.lines.length ? `See the ${plural(d.lines.length, "line")}` : "See what changed")),
+    h("div", {class: "nums"},
+      h("div", {}, Label("Lines to answer"), h("div", {class: "big"}, String(d.lines.length))),
+      h("div", {}, Label("Routes changed"), h("div", {class: "big"}, String(d.routes.length))),
+      h("div", {}, Label("To fix it, in Claude Code"), h("div", {class: "command"}, h("code", {class: "mono"}, command), copy))));
+}
+
 let mapGoal = "";
-function connectorPage(n, tab) {
+function connectorPage(n, tab, sub) {
   const c = D.connectors[n]; if (!c) return missing(n);
   const base = `#/connectors/${n}`;
   if (c.error) return {crumbs: [["Connectors", "#/connectors"], [nameOf(n)]], body: [Summary({kind: "Connector", name: nameOf(n)}), Notice("This connector file could not be read: " + c.error)]};
@@ -360,6 +390,7 @@ function connectorPage(n, tab) {
   const tabs = [["What it can build", null], ...(c.mapping ? [[`${nameOf(c.mapping.against)} mapping`, "mapping"]] : []), ["Pipeline", "pipeline"], ["Every verdict", "verdicts"]];
   const at = Math.max(0, tabs.findIndex(t => t[1] === (tab || null)));
   const body = [Summary({kind: "Connector", name: nameOf(n), note: c.note, facts: ["supported", "unsupported", "unknown"].map(v => ({label: v, big: true, value: String(count(v))}))}),
+    c.drift.drift ? DriftStrip(n, c.drift) : null,
     Tabs(tabs.map(([label, key]) => ({label, href: key ? `${base}/${key}` : base})), at)];
   const was = who; who = n;                               // this page is about one connector, whatever the top bar says
   try {
@@ -397,7 +428,7 @@ function connectorPage(n, tab) {
         ["Rust unit", "The one unit compiled and run alone, outside the full Prism build"], ["Pull request to Prism", "The working unit raised against Prism"], ["Prism tests", "Prism's own tests run on it"]];
       const stages = [
         ["Documentation", `${sources} source${sources === 1 ? "" : "s"} read`, sources ? "done" : "not started"],
-        ["Connector file", `${count("supported")} supported, ${count("unsupported")} unsupported, ${count("unknown")} unknown`, c.problems.length ? "has problems" : "done"],
+        ["Connector file", `${count("supported")} supported, ${count("unsupported")} unsupported, ${count("unknown")} unknown.${c.drift.checked ? ` Checked against version ${c.drift.checked}.` : ""}`, c.problems.length ? "has problems" : c.drift.drift ? "drift" : "done"],
         ["Questions", `${c.questions.length} open`, c.questions.length ? "open" : "done"],
         ["Proposals", `${done} approved, ${mine} waiting`, mine ? "waiting" : "done"],
         [`${nameOf(D.base)} mapping`, m ? `${matched} nodes matched, ${open} not settled` : "This is the connector the others are mapped against", m ? (open ? "not settled" : "done") : "done"],
@@ -409,8 +440,17 @@ function connectorPage(n, tab) {
         const ok = says(u) === "supported", mapped = !m || status(u) === "pair";
         return [link(u), ok ? (mapped ? `5. ${nameOf(D.base)} mapping` : "2. Connector file") : "1. Documentation",
           ok ? (mapped ? "6. Request" : `5. ${nameOf(D.base)} mapping`) : "2. Connector file"]; }))));
-    } else {
-      body.push(Section("Every verdict", Object.keys(c.verdicts).length, Table([{label: "Universe node"}, {label: nameOf(n), w: "110px"}, {label: "Known there as", w: 1.4}, {label: "Evidence"}],
+    } else if (sub === "drift" || !sub) {
+      const d = c.drift, every = Object.keys(c.verdicts).length;
+      body.push(h("nav", {class: "seg", "aria-label": "Which lines"},
+        h("a", {href: `${base}/verdicts`, class: sub ? null : "on", "aria-current": sub ? null : "true"}, "Every line ", h("span", {}, String(every))),
+        h("a", {href: `${base}/verdicts/drift`, class: sub ? "on" : null, "aria-current": sub ? "true" : null}, "Drift ", h("span", {}, String(d.lines.length)))));
+      if (sub && !d.drift) body.push(Notice(`No drift. ${nameOf(n)} is checked against universe version ${d.checked}, and the universe is at version ${d.universe}.`));
+      if (sub && d.lines.length) body.push(Section(d.checked ? `New since version ${d.checked}` : "No verdict yet", d.lines.length, Table([{label: "Universe line", w: 2}, {label: "Brought in by"}, {label: nameOf(n), w: "110px"}],
+        d.lines.map(l => [mono(l.line), l.proposal ? [h("a", {href: `#/proposals/${l.proposal}`}, l.proposal), soft(` version ${l.since}`)] : soft(`version ${l.since}`), Tag("no answer")]), 480)));
+      if (sub && d.routes.length) body.push(Section("Routes changed", d.routes.length, Table([{label: "State"}, {label: "Now", w: "110px"}, {label: "Before", w: "110px"}, {label: "Shortest route", w: 2}],
+        d.routes.map(r => [link(r.state), Tag(r.verdict), r.was ? Tag(r.was.verdict) : soft("new"), mono(r.run.join(" > "))]))));
+      if (!sub) body.push(Section("Every verdict", every, Table([{label: "Universe node"}, {label: nameOf(n), w: "110px"}, {label: "Known there as", w: 1.4}, {label: "Evidence"}],
         Object.entries(c.verdicts).map(([k, v]) => [k.startsWith("gives ") ? [soft("gives "), link(k.slice(6))] : link(k, isCondition(k) ? k : kindOf(k) === "Option" ? `${out(k, "ONE_OF")[0]} is ${k}` : k),
           Tag(v.verdict), stack([v.their_name ? mono(v.their_name) : null, v.note ? soft(v.note) : null]), stack(Evidence(v.evidence))]))));
     }
@@ -446,10 +486,10 @@ function proposalPage(name) {
   else body.push(Section("What it adds", null, Notice(`No draft yet. A draft is a file, proposals/${name}.proposal, with the spec lines to add.`)));
   if (pre) {
     body.push(Section("What changes if it is approved", null, [
-      Table([{label: "New node"}, {label: "Kind"}], Object.entries(pre.adds).map(([id, kind]) => [mono(id), kind === "Arg" ? "argument" : kind.toLowerCase()])),
+      Table([{label: "New node"}, {label: "Kind"}], Object.entries(pre.adds).map(([id, kind]) => [mono(id), kind === "Arg" ? "argument" : kind.toLowerCase()]), 320),
       h("div", {style: "height: var(--s4)"}),
       Object.keys(p.verdicts || {}).length ? Table([{label: "Connector"}, {label: "Universe node"}, {label: "Verdict it comes with", w: "160px"}],
-        Object.entries(p.verdicts).flatMap(([c, vs]) => Object.entries(vs).map(([k, v]) => [h("a", {href: `#/connectors/${c}`}, nameOf(c)), mono(k), Tag(v)]))) : null,
+        Object.entries(p.verdicts).flatMap(([c, vs]) => Object.entries(vs).map(([k, v]) => [h("a", {href: `#/connectors/${c}`}, nameOf(c)), mono(k), Tag(v)])), 320) : null,
       h("div", {style: "height: var(--s4)"}), Consequences(pre.consequences),
       pre.problems.length ? [h("div", {style: "height: var(--s4)"}), Table([{label: "Problem"}], pre.problems.map(x => [x]))] : null]));
     body.push(Section("Approve it", null, [Code(null, `python3 -m specc approve ${name} --by YOUR_NAME`),
@@ -483,7 +523,7 @@ function newProposalPage() {
           .map(([label, value, big]) => h("div", {class: "fact"}, Label(label), h("div", {class: "value" + (big ? " big" : "")}, value)))))));
       if (r.problems.length) kids.push(Section("Problems", r.problems.length, Table([{label: "Problem"}], r.problems.map(x => [x]))));
       kids.push(Section("What changes if it is approved", null, [
-        Table([{label: "New node"}, {label: "Kind"}], Object.entries(r.adds).map(([id, kind]) => [mono(id), kind === "Arg" ? "argument" : kind.toLowerCase()])),
+        Table([{label: "New node"}, {label: "Kind"}], Object.entries(r.adds).map(([id, kind]) => [mono(id), kind === "Arg" ? "argument" : kind.toLowerCase()]), 320),
         h("div", {style: "height: var(--s4)"}), Consequences(r.consequences)]));
     }
     if (draft.said) kids.push(Notice(draft.said));
@@ -561,7 +601,7 @@ function route() {
     if (!p[2]) return TITLE[p[1]] ? listPage(p[1]) : missing(p[1]);
     return p[1] === "units" ? unitPage(p[2], p[3]) : p[1] === "states" ? statePage(p[2]) : p[1] === "arguments" ? argPage(p[2]) : p[1] === "features" ? featurePage(p[2]) : missing(p[2]);
   }
-  if (p[0] === "connectors") return p[1] ? connectorPage(p[1], p[2]) : connectorsPage();
+  if (p[0] === "connectors") return p[1] ? connectorPage(p[1], p[2], p[3]) : connectorsPage();
   if (p[0] === "proposals") return p[1] === "new" ? newProposalPage() : !p[1] || p[1] === "approved" ? proposalsPage(p[1]) : proposalPage(p[1]);
   if (p[0] === "language") return languagePage();
   if (p[0] === "sources") return sourcesPage();

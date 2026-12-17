@@ -21,17 +21,21 @@ class SpecError(Exception):
 class Graph:
     nodes: dict = field(default_factory=dict)      # name -> {"kind": ..., "meta": {...}, other properties}
     arrows: list = field(default_factory=list)     # (type, from, to)
-    version: int = 0
+    version: int = 0                               # the last `version N` line read: everything after it came in at N
+    since: dict = field(default_factory=dict)      # node name, or arrow -> the version it came in at
+    versions: dict = field(default_factory=dict)   # N -> the @ lines under `version N` (proposal, approved, from)
 
     def add(self, kind: str, name: str, where: str, **props):
         old = self.nodes.get(name)
         if old and old["kind"] != kind:
             raise SpecError(f"{where}: '{name}' is already a {old['kind']}, it cannot also be a {kind}")
+        self.since.setdefault(name, self.version)
         self.nodes.setdefault(name, {"kind": kind}).update(props)
 
     def arrow(self, kind: str, a: str, b: str):
         if (kind, a, b) not in self.arrows:
             self.arrows.append((kind, a, b))
+            self.since[(kind, a, b)] = self.version
 
     def of(self, kind: str) -> list:
         return [n for n, d in self.nodes.items() if d["kind"] == kind]
@@ -49,6 +53,17 @@ def _names(text: str, where: str, sep: str = ",") -> list:
         if not re.fullmatch(NAME, w):
             raise SpecError(f"{where}: '{w}' is not a name. Names are lower case, with digits and underscores.")
     return out
+
+
+def at(text: str, version: int) -> str:
+    """The spec as it was at a version: everything above the first `version N` line with a larger N."""
+    out = []
+    for line in text.splitlines():
+        m = re.fullmatch(r"version (\d+)", line.split("#", 1)[0].rstrip())
+        if m and int(m.group(1)) > version:
+            break
+        out.append(line)
+    return "\n".join(out) + "\n"
 
 
 def parse(text: str, source: str = "spec") -> Graph:
@@ -70,7 +85,10 @@ def parse(text: str, source: str = "spec") -> Graph:
         if words.startswith("@"):
             if indent == 0 or last is None:
                 raise SpecError(f"{where}: an @ line describes the thing above it, so it must be indented under one")
-            g.nodes[last].setdefault("meta", {})[head[1:]] = rest
+            if isinstance(last, int):
+                g.versions[last][head[1:]] = rest
+            else:
+                g.nodes[last].setdefault("meta", {})[head[1:]] = rest
             continue
 
         if indent == 0:
@@ -103,7 +121,10 @@ def parse(text: str, source: str = "spec") -> Graph:
             elif head == "version":
                 if not rest.isdigit():
                     raise SpecError(f"{where}: write 'version' and a whole number")
-                g.version, last = int(rest), None
+                if int(rest) <= g.version:
+                    raise SpecError(f"{where}: version {rest} comes after version {g.version}, so it must be a larger number")
+                g.version = last = int(rest)
+                g.versions[last] = {}
             else:
                 raise SpecError(f"{where}: a statement starts with arg, unit, feature, state or version, not '{head}'")
 
@@ -130,7 +151,7 @@ def parse(text: str, source: str = "spec") -> Graph:
             elif head == "gives":
                 values = _names(rest, where)
                 if trans is None:
-                    unit_gives[unit] += values
+                    unit_gives[unit] += [(a, g.version) for a in values]
                 else:
                     for a in values:
                         g.add("Arg", a, where)
@@ -152,7 +173,7 @@ def parse(text: str, source: str = "spec") -> Graph:
                 g.arrow("VIA", unit, trans)
                 g.arrow("TARGET", trans, target)
                 if head == "then":
-                    conditions.append((where, trans, pending))
+                    conditions.append((where, trans, pending, g.version))
                     pending = None
                 last = trans
             else:
@@ -163,16 +184,20 @@ def parse(text: str, source: str = "spec") -> Graph:
     if pending is not None:
         raise SpecError(f"{source}: the last 'when' has no 'then'")
 
+    latest = g.version                               # what follows was written earlier: it keeps the version of its line
     for unit, values in unit_gives.items():
         if values and not g.out(unit, "VIA"):       # a unit that changes no state and only gives values
+            g.version = values[0][1]
             g.add("Transition", f"{unit}.1", source)
             g.arrow("VIA", unit, f"{unit}.1")
         for t in g.out(unit, "VIA"):
-            for a in values:
+            for a, version in values:
+                g.version = max(version, g.since[t])
                 g.add("Arg", a, source)
                 g.arrow("PRODUCES", t, a)
 
-    for where, trans, lines in conditions:
+    for where, trans, lines, version in conditions:
+        g.version = version
         seen = set()
         for text in lines:
             owner, options = _condition(g, text, where)
@@ -182,6 +207,7 @@ def parse(text: str, source: str = "spec") -> Graph:
             seen.add(owner)
             for o in options:
                 g.arrow("SELECTS", o, trans)
+    g.version = latest
     return g
 
 

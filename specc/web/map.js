@@ -70,7 +70,7 @@ function mapPositions() {
   ids.filter(id => kind(id) === "Arg").forEach((a, i) => { const c = centre(near(a).length ? near(a) : Object.keys(P)), o = spin(i, 150); put(a, c.x + o.x, c.y + o.y); });
   ids.filter(id => kind(id) === "Option").forEach((o, i) => { const c = centre(near(o).length ? near(o) : Object.keys(P)), d = spin(i, 70); put(o, c.x + d.x, c.y + d.y); });
   // Settle the small nodes: they push each other apart, and each arrow pulls like a spring. Big nodes do not move.
-  const REST = {ONE_OF: 62, ALL_OF: 150, VIA: 120, TARGET: 170, PRODUCES: 110, SELECTS: 190}, PULL = {SELECTS: 0.006};
+  const REST = {ONE_OF: 62, ALL_OF: 150, ACCEPTS: 260, VIA: 120, TARGET: 170, PRODUCES: 110, SELECTS: 190}, PULL = {SELECTS: 0.006, ACCEPTS: 0.03};
   const free = ids.filter(id => !fixed.has(id));
   for (let step = 0; step < 420; step++) {
     const F = {}; free.forEach(id => F[id] = {x: 0, y: 0});
@@ -131,6 +131,7 @@ function mapSheet() {
     {selector: 'edge[type = "VIA"], edge[type = "TARGET"]', style: {width: 1.6, "line-color": css("--g-road")}},
     {selector: 'edge[type = "TARGET"]', style: {"target-arrow-shape": "triangle", "target-arrow-color": css("--g-road"), "arrow-scale": 0.7}},
     {selector: 'edge[type = "SELECTS"]', style: {"line-style": "dotted"}},
+    {selector: 'edge[type = "ACCEPTS"]', style: {"line-style": "dashed", "line-dash-pattern": [2, 4]}},
     {selector: "edge.maybe", style: {"line-style": "dashed"}},
     {selector: ".dim", style: {opacity: 0.13, "text-opacity": 0}},
     {selector: ".gone", style: {opacity: 0, "text-opacity": 0, events: "no"}},
