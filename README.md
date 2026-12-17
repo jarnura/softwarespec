@@ -13,6 +13,12 @@ that answers questions on it.
 - **Nothing enters the universe without approval.** Additions go through a review queue,
   and each approval is one commit.
 
+## How to contribute
+
+- **Add a connector:** give a model the skill and a documentation link. See "Adding a connector".
+- **Add to the universe:** raise a proposal. See "Adding to the universe".
+- **Before you commit:** `python3 -m specc check` and `python3 -m unittest discover -s tests`.
+
 ## Getting started
 
 It needs Python 3.9 or later and nothing else. On a Mac the command is `python3`.
@@ -41,7 +47,7 @@ Then, in this order:
 | `proposals/` | The review queue: drafts waiting, and `approved/` for what went in. |
 | `sources/` | Files that evidence points at. `sources/prism` is a copy of Prism's contract. |
 | `specc/` | The tool: the language, the questions, the review queue, and the app in `specc/web`. |
-| `skill/SKILL.md` | The procedure a model follows to fill a connector file from a documentation link. |
+| `.claude/skills/payment-spec-connector/SKILL.md` | The skill: the procedure a model follows to fill a connector file from a documentation link. Claude Code loads it by itself in this folder. |
 | `tests/` | The tests, and a frozen copy of the files they run on. |
 | `viz/universe.cypher` | The universe as a script for Neo4j, for looking at it there. |
 | `WALKTHROUGH.md` | The model rebuilt in Neo4j one node at a time, with the reason for each step. Use it to explain the idea to someone new. |
@@ -115,8 +121,10 @@ The export script and these queries have not been run in a live Neo4j by their a
 
 ## Adding to the universe
 
-Edit `universe/payments.spec`, then run `python3 -m specc check`. A mistake is refused
-with its line number. Re-export for Neo4j when you want to look at it.
+Nothing is written into `universe/payments.spec` by hand. An addition is raised as a
+proposal, previewed, and approved; the approval writes the lines, raises the universe
+version and makes one commit. Raise one from the app (Proposals, then "New proposal") or
+with `python3 -m specc propose`. See "The review queue" below.
 
 ## The language
 
@@ -211,14 +219,49 @@ unknown otherwise. A feature is judged on its own and never blocks a route.
 For Airwallex this derives `create_order > authorize` for every route, because it
 supports only `order is with_order`, and that option needs an order id.
 
-## Adding a processor from its documentation
+## Adding a connector
 
-`skill/SKILL.md` is the procedure for a model: get the empty form with `template`,
-read the processor's pages, fill each slot with a verdict and evidence, list what does
-not fit under `outside`, then let the tool check the file and print the routes and
-questions. Give a model that file and a link to the documentation.
+A connector file is filled from the processor's documentation by a model that follows the
+skill, and then checked by the tool. The skill is `.claude/skills/payment-spec-connector/SKILL.md`.
 
-`connectors/airwallex.spec` is the first run of that procedure, from five pages fetched
+**In Claude Code.** Open this folder. The skill is a project skill, so every session started
+here has it. Either ask in plain words, or run it by name and give the link and the name you
+want for the connector in the same message:
+
+```text
+/payment-spec-connector  https://docs.example.com/api-reference  Call the connector example.
+```
+
+**In any other assistant.** Give it this folder, so it can run the tool, and say:
+
+```text
+Read .claude/skills/payment-spec-connector/SKILL.md and follow it for this documentation link:
+https://docs.example.com/api-reference
+Call the connector example. Do not open any existing file in connectors/.
+```
+
+The last sentence keeps the run honest: the answers must come from the documentation, not
+from another connector's file.
+
+**What comes out** is `connectors/example.spec`: a verdict of supported, unsupported or
+unknown for every node of the universe, each claim with the page it rests on, and a list
+of what the processor has that the universe lacks. Then:
+
+```bash
+python3 -m specc connector example    # the file is well formed, and every claim has evidence
+python3 -m specc coverage example     # which states it can reach, and by which calls
+python3 -m specc questions example    # what is still unknown, as questions to ask the processor
+python3 -m specc proposals            # what it has that the universe has no node for
+python3 -m specc ui                   # it now shows under Connectors, and on the graph
+```
+
+A connector only gives verdicts on nodes that exist. It never changes the universe: what it
+has beyond the universe waits in the review queue until someone approves it.
+
+To fill a file by hand instead, start from the empty form:
+`python3 -m specc template example > connectors/example.spec`
+
+`connectors/airwallex.spec` is the first run of the skill, from five pages fetched
 on 17 December 2026. `connectors/airwallex_old.spec` is the earlier hand-written file,
 kept for comparison: `python3 -m specc diff airwallex airwallex_old`.
 
