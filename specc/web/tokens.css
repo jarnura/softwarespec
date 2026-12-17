@@ -1,0 +1,54 @@
+/* Design tokens. Every colour, size and space in the app has a name here, with a light value and a
+   dark value. No page uses a raw colour: to change the look, change this file. */
+:root {
+  /* ground and surfaces */
+  --bg: #ffffff;            /* the page */
+  --surface: #ffffff;       /* tables, boxes */
+  --surface-2: #f6f5f2;     /* left bar, table headers, the connector block */
+  --surface-3: #eceae5;     /* the place you are in, in the left bar */
+  --line: #e0ded8;          /* borders */
+  --line-soft: #ecebe6;     /* row dividers */
+  /* text */
+  --text: #1d2a31;
+  --text-2: #55626a;        /* secondary */
+  /* the one accent: where you are, and what you can click */
+  --accent: #2f5db8;
+  --accent-soft: #e6ecf9;
+  --accent-strong: #24488f;
+  /* verdicts, and nothing else, use these three */
+  --ok: #1b6b43;     --ok-soft: #e1f1e7;     --ok-solid: #2e9e67;
+  --warn: #7a4f00;   --warn-soft: #faedcb;   --warn-solid: #e0a526;
+  --bad: #a3231c;    --bad-soft: #fbe3e0;    --bad-solid: #d4483f;
+  /* the map: one quiet tone per kind of node */
+  --g-state: #1d2a31; --g-unit: #2f5db8; --g-way: #b9b5ab; --g-arg: #c2a878; --g-opt: #ddd0b6; --g-none: #cfccc4;
+  --g-road: #a9a59b;
+
+  /* space, one scale */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  /* type */
+  --font: "IBM Plex Sans", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --t-xs: 11px; --t-sm: 13px; --t-md: 14px; --t-lg: 16px; --t-xl: 20px; --t-2xl: 28px;
+  /* shape */
+  --r1: 4px; --r2: 6px; --r3: 8px;
+  --bar: 56px;              /* height of the top bar */
+  --side: 232px;            /* width of the left bar */
+}
+[data-theme="dark"] {
+  --bg: #14181b;
+  --surface: #191e22;
+  --surface-2: #1e2529;
+  --surface-3: #29323a;
+  --line: #313b41;
+  --line-soft: #262e33;
+  --text: #e8eaeb;
+  --text-2: #a3aeb4;
+  --accent: #8fb0ea;
+  --accent-soft: #24314a;
+  --accent-strong: #b4cbf3;
+  --ok: #7fd6a4;     --ok-soft: #173626;     --ok-solid: #3fb57c;
+  --warn: #f0c060;   --warn-soft: #3d3115;   --warn-solid: #e0a526;
+  --bad: #ff9a90;    --bad-soft: #472220;    --bad-solid: #e0584f;
+  --g-state: #e8eaeb; --g-unit: #8fb0ea; --g-way: #5f6a70; --g-arg: #a48b5e; --g-opt: #6f634c; --g-none: #454e54;
+  --g-road: #5f6a70;
+}

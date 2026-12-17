@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec graph</title>
+<style>
+/*__TOKENS__*/
+/*__STYLES__*/
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="left">
+      <button class="control icon" id="toggle-side" aria-label="Hide or show the left bar"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4H14M2 8H14M2 12H14"/></svg></button>
+      <nav class="crumbs" id="crumbs" aria-label="Where you are"></nav>
+    </div>
+    <label class="control search"><span>Search</span><input id="search" list="names" placeholder="a unit, state, argument or connector" autocomplete="off"><datalist id="names"></datalist></label>
+    <div class="right">
+      <label class="control picker"><span>Connector</span><select id="who" aria-label="Connector laid over the universe"></select></label>
+      <button class="control" id="theme" aria-label="Switch between light and dark"></button>
+    </div>
+  </header>
+  <nav class="side" id="side" aria-label="Places"></nav>
+  <main class="page" id="page"><div class="in" id="in"></div></main>
+</div>
+<script>/*__LIBRARY__*/</script>
+<script>
+const D = __DATA__;
+/*__APP__*/
+</script>
+</body>
+</html>

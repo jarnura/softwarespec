@@ -1,0 +1,23 @@
+== proposal idempotency_key
+@from airwallex
+@why Airwallex requires a caller-chosen request id on create and confirm, so that repeating a call is safe. Not every processor requires one, so this is a choice.
+
+== universe
+arg idempotency: with_idempotency_key | without_idempotency_key
+  @note Whether a call carries a caller-chosen key that makes repeating it safe.
+  with_idempotency_key needs idempotency_key
+
+unit create_order
+  needs idempotency
+
+unit authorize
+  needs idempotency
+
+== connector airwallex
+idempotency is with_idempotency_key: supported
+  @their_name request_id
+  @evidence https://www.airwallex.com/docs/api/payments/payment_intents/create.md :: request_id
+
+idempotency is without_idempotency_key: unsupported
+  @note request_id is marked required on create and on confirm.
+  @evidence https://www.airwallex.com/docs/api/payments/payment_intents/confirm.md :: request_id

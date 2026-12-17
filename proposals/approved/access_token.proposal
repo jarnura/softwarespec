@@ -1,0 +1,42 @@
+== proposal access_token
+@from airwallex
+@why Every Airwallex call carries a bearer token obtained from a login call first. Other processors send a static key on each call and have no such step, so this is a choice, not a requirement.
+
+== universe
+arg access: with_token | without_token
+  @note Whether calls carry a short-lived token obtained from a login call first.
+  with_token needs access_token
+
+unit create_access_token
+  @note Exchanges the merchant's credentials for a short-lived token. It changes no state.
+  needs merchant_credentials
+  gives access_token
+
+unit create_order
+  needs access
+
+unit authorize
+  needs access
+
+unit capture
+  needs access
+
+unit get_status
+  needs access
+
+== connector airwallex
+create_access_token: supported
+  @their_name login
+  @evidence https://www.airwallex.com/docs/api/authentication/api_access_token/login :: POST /api/v1/authentication/login, x-api-key, x-client-id
+
+access is with_token: supported
+  @their_name Authorization: Bearer
+  @evidence https://www.airwallex.com/docs/api/payments/payment_intents/create.md :: Authorization, POST /api/v1/authentication/login
+
+access is without_token: unsupported
+  @note The Authorization header is marked required.
+  @evidence https://www.airwallex.com/docs/api/payments/payment_intents/create.md :: Authorization
+
+gives access_token: supported
+  @their_name token
+  @evidence https://www.airwallex.com/docs/api/authentication/api_access_token/login :: token, expires_at

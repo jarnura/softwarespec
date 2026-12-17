@@ -1,0 +1,5 @@
+AuthorizeRequest:
+  - 'capture_method?: CaptureMethod'
+PaymentService.Authorize
+PaymentService.CreateOrder
+connector_order_id
